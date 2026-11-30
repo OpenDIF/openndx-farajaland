@@ -237,6 +237,10 @@ function Initialize-Image {
         [string]$SettingName
     )
 
+    # Only the selection this start uses is checked, so a typo in another
+    # service's setting does not block it.
+    Test-BuildSetting $SettingName
+
     if ($BuildLocal[$SettingName] -ceq 'true') {
         if (-not (Build-Image $Label $Dir $LocalImage)) { Stop-Script }
         return $LocalImage
@@ -254,8 +258,9 @@ function Initialize-Image {
 }
 
 # Ends the script if a *_BUILD_LOCAL setting is anything other than true or false.
-function Test-Settings {
-    foreach ($name in $BuildLocal.Keys) {
+function Test-BuildSetting {
+    param([string[]]$SettingName)
+    foreach ($name in $SettingName) {
         $value = $BuildLocal[$name]
         if ($value -cne 'true' -and $value -cne 'false') {
             Write-Err "$name must be true or false, not '$value' (set in ndx/.env or the environment)"
@@ -580,9 +585,8 @@ Docker Images (pulled / built locally):
 $ScriptName = './run-member-services.ps1'
 
 function Invoke-Main {
-    # Always check the settings and Docker first (except for help)
+    # Always check Docker first (except for help)
     if ($Command -notin @('help', '-h', '--help')) {
-        Test-Settings
         Test-Docker
     }
 
@@ -591,7 +595,12 @@ function Invoke-Main {
         'identity-registry-adapter' { Start-IdentityRegistryAdapter }
         'civil-registry' { Start-CivilRegistry }
         'passport-app' { Start-PassportApp }
-        'all' { Start-All }
+        'all' {
+            # Check every selection before starting anything, so a typo does not
+            # leave only some of the services started.
+            Test-BuildSetting @($BuildLocal.Keys)
+            Start-All
+        }
         'build' { Build-All }
         'build-run' {
             # Build every service from this checkout as it starts.
