@@ -576,14 +576,13 @@ function Invoke-Main {
         upstream = [ordered]@{ type = 'roundrobin'; nodes = [ordered]@{ 'audit-service:3001' = 1 } }
         id       = 'audit-endpoint'
     }
-    # As in init.sh, only a failure to reach the gateway is an error here: the
-    # response is printed, not checked.
     $auditRouteResult = Set-ApisixRoute $auditRoute
-    if ($auditRouteResult.Status -eq 0) {
-        Write-Err 'Failed to register audit service routes'
+
+    if ($auditRouteResult.Status -ne 200 -and $auditRouteResult.Status -ne 201) {
+        Write-Err ('Failed to register audit service routes (HTTP {0:000})' -f $auditRouteResult.Status)
+        Write-Err "Response: $($auditRouteResult.Content)"
         Stop-Script
     }
-    Write-Host $auditRouteResult.Content
 
     Write-Success 'Audit Service public routes registered successfully'
     Write-Host ''
