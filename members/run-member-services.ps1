@@ -116,13 +116,39 @@ function Test-Docker {
     Write-Success 'Docker is installed and running'
 }
 
-# Function to stop and remove a container if it exists
+# Stops and removes a container; true when it is gone afterwards. A container
+# that is already absent (for example removed by someone else between listing
+# and removal) counts as gone. Never throws, so callers can keep going and
+# report every container that is left.
+function Remove-Container {
+    param([string]$ContainerName)
+    try {
+        docker stop $ContainerName *> $null
+        $global:LASTEXITCODE = 0
+        docker rm $ContainerName *> $null
+        if ($LASTEXITCODE -eq 0) { return $true }
+
+        # The removal failed: it only counts as done if Docker confirms the
+        # container no longer exists.
+        $global:LASTEXITCODE = 0
+        $remaining = docker ps -a --filter "name=^/$ContainerName$" --format '{{.Names}}'
+        return ($LASTEXITCODE -eq 0 -and -not $remaining)
+    }
+    catch {
+        return $false
+    }
+}
+
+# Function to stop and remove a container if it exists. A start cannot go ahead
+# while the old container is still there, so a failed removal ends the script.
 function Remove-ExistingContainer {
     param([string]$ContainerName)
     if ((Get-ContainerName -All) -contains $ContainerName) {
         Write-Step "Stopping and removing existing container: $ContainerName"
-        docker stop $ContainerName *> $null
-        docker rm $ContainerName *> $null
+        if (-not (Remove-Container $ContainerName)) {
+            Write-Err "Could not remove container: $ContainerName"
+            Stop-Script
+        }
         Write-Success "Container removed: $ContainerName"
     }
 }
@@ -421,10 +447,26 @@ function Start-All {
 function Stop-All {
     Write-Info 'Stopping all services...'
 
-    Remove-ExistingContainer $IdentityRegistryContainer
-    Remove-ExistingContainer $IdentityRegistryAdapterContainer
-    Remove-ExistingContainer $CivilRegistryContainer
-    Remove-ExistingContainer $PassportAppContainer
+    # Try every member before failing, so one stuck container does not leave the
+    # others running.
+    $existing = Get-ContainerName -All
+    $failed = [System.Collections.Generic.List[string]]::new()
+    foreach ($container in @($IdentityRegistryContainer, $IdentityRegistryAdapterContainer, $CivilRegistryContainer, $PassportAppContainer)) {
+        if ($existing -notcontains $container) { continue }
+        Write-Step "Stopping and removing container: $container"
+        if (Remove-Container $container) {
+            Write-Success "Container removed: $container"
+        }
+        else {
+            Write-Err "Could not remove container: $container"
+            $failed.Add($container)
+        }
+    }
+
+    if ($failed.Count -gt 0) {
+        Write-Err "Still present: $($failed -join ', '). Check with 'docker ps -a' and retry."
+        Stop-Script
+    }
 
     Write-Success 'All services stopped'
 }
