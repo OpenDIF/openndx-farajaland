@@ -652,6 +652,16 @@ function Invoke-Main {
 # trap does in init.sh. The script never finishes by itself, so the exit code
 # stays 130 (Ctrl+C) unless an error sets it.
 $script:ExitCode = 130
+
+# The script exports these for its child commands. Unlike a shell script's, they
+# would outlive it in the caller's session and override ndx/.env on the next run,
+# so remember what each held (null when it was unset) and restore it on the way out.
+$exportedVariables = 'IDP_PORT', 'M2M_CLIENT_ID', 'M2M_CLIENT_SECRET'
+$originalEnvironment = @{}
+foreach ($name in $exportedVariables) {
+    $originalEnvironment[$name] = [Environment]::GetEnvironmentVariable($name)
+}
+
 Push-Location
 try {
     Invoke-Main
@@ -672,6 +682,14 @@ finally {
     finally {
         # Location is session-wide in PowerShell, unlike a shell script's `cd`.
         Pop-Location
+        foreach ($name in $exportedVariables) {
+            if ($null -eq $originalEnvironment[$name]) {
+                Remove-Item -LiteralPath "Env:$name" -ErrorAction Ignore
+            }
+            else {
+                Set-Item -LiteralPath "Env:$name" -Value $originalEnvironment[$name]
+            }
+        }
     }
 }
 exit $script:ExitCode
