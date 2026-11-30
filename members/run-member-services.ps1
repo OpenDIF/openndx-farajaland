@@ -157,8 +157,18 @@ function Remove-ExistingContainer {
 function Get-Image {
     param([string]$Image)
     Write-Step "Pulling Docker image: $Image"
-    docker pull $Image | Out-Host
-    if ($LASTEXITCODE -eq 0) {
+    # A failed pull must come back as false, not an exception: with
+    # $PSNativeCommandUseErrorActionPreference enabled `docker pull` throws, which
+    # would skip Initialize-Image's check for a cached copy of the image.
+    $global:LASTEXITCODE = 0
+    try {
+        docker pull $Image | Out-Host
+        $pulled = ($LASTEXITCODE -eq 0)
+    }
+    catch {
+        $pulled = $false
+    }
+    if ($pulled) {
         Write-Success "Image pulled successfully: $Image"
         return $true
     }
