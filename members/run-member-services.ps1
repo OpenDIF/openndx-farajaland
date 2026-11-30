@@ -262,7 +262,11 @@ function ConvertTo-DockerPath {
 # Runs `docker run` with the given arguments and ends the script if it fails
 # (`set -e` in the shell script).
 function Start-Container {
-    param([string[]]$RunArgs)
+    param([string]$ContainerName, [string[]]$RunArgs)
+    # Record the name before `docker run`: if Ctrl+C lands after Docker has
+    # started the container but before this script gets control back, the
+    # interrupt cleanup still knows to remove it.
+    $StartedContainers.Add($ContainerName)
     docker run @RunArgs | Out-Host
     if ($LASTEXITCODE -ne 0) { Stop-Script }
 }
@@ -278,7 +282,7 @@ function Start-IdentityRegistry {
     Write-Step 'Starting Identity Registry API container...'
     $configToml = ConvertTo-DockerPath (Join-Path $IdentityRegistryDir 'Config.toml')
     $mockData = ConvertTo-DockerPath (Join-Path $IdentityRegistryDir 'mock_data.json')
-    Start-Container @(
+    Start-Container $IdentityRegistryContainer @(
         '-d',
         '--name', $IdentityRegistryContainer,
         '-p', '9090:9090',
@@ -288,7 +292,6 @@ function Start-IdentityRegistry {
         $image
     )
 
-    $StartedContainers.Add($IdentityRegistryContainer)
     Write-Success 'Identity Registry API started at http://localhost:9090'
     Write-Info "Container name: $IdentityRegistryContainer"
 }
@@ -302,7 +305,7 @@ function Start-IdentityRegistryAdapter {
     $image = Initialize-Image 'Identity Registry Adapter' $IdentityRegistryAdapterDir $IdentityRegistryAdapterImage $IdentityRegistryAdapterLocalImage 'IDENTITY_REGISTRY_ADAPTER_BUILD_LOCAL'
 
     Write-Step 'Starting Identity Registry Adapter container...'
-    Start-Container @(
+    Start-Container $IdentityRegistryAdapterContainer @(
         '-d',
         '--name', $IdentityRegistryAdapterContainer,
         '-p', '9091:9091',
@@ -313,7 +316,6 @@ function Start-IdentityRegistryAdapter {
         $image
     )
 
-    $StartedContainers.Add($IdentityRegistryAdapterContainer)
     Write-Success 'Identity Registry Adapter started at http://localhost:9091'
     Write-Info 'GraphQL endpoint: http://localhost:9091/'
     Write-Info "Container name: $IdentityRegistryAdapterContainer"
@@ -329,7 +331,7 @@ function Start-CivilRegistry {
 
     Write-Step 'Starting Civil Registry API container...'
     $mockData = ConvertTo-DockerPath (Join-Path $CivilRegistryDir 'mock_data.json')
-    Start-Container @(
+    Start-Container $CivilRegistryContainer @(
         '-d',
         '--name', $CivilRegistryContainer,
         '-p', '8080:8080',
@@ -338,7 +340,6 @@ function Start-CivilRegistry {
         $image
     )
 
-    $StartedContainers.Add($CivilRegistryContainer)
     Write-Success 'Civil Registry API started at http://localhost:8080'
     Write-Info 'GraphQL endpoint: http://localhost:8080/graphql'
     Write-Info 'API docs: http://localhost:8080/docs'
@@ -359,7 +360,7 @@ function Start-PassportApp {
     # its token and its queries. It reaches the gateway via host.docker.internal
     # (the same host alias the orchestration engine uses for data sources in
     # ndx/config/openndx/oe.yaml); `localhost` here would mean the container itself.
-    Start-Container @(
+    Start-Container $PassportAppContainer @(
         '-d',
         '--name', $PassportAppContainer,
         '-p', '3000:3000',
@@ -374,7 +375,6 @@ function Start-PassportApp {
         $image
     )
 
-    $StartedContainers.Add($PassportAppContainer)
     Write-Success 'Online Passport App started at http://localhost:3000'
     Write-Info "Container name: $PassportAppContainer"
 }
