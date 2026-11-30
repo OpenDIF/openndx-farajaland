@@ -80,7 +80,8 @@ function Test-CleanStart {
 
 # An HTTP request that never throws on an HTTP error status, like curl without
 # -f. Status is 0 when no response arrived (curl's "000"); Content is the
-# response body.
+# response body. Requests time out after 60 seconds by default, so a stalled
+# server reaches the caller's failure path instead of hanging startup.
 function Invoke-Http {
     param(
         [string]$Method = 'GET',
@@ -88,7 +89,7 @@ function Invoke-Http {
         [hashtable]$Headers = @{},
         $Body = $null,
         [string]$ContentType = $null,
-        [int]$TimeoutSec = 0
+        [int]$TimeoutSec = 60
     )
 
     $request = @{
@@ -99,7 +100,7 @@ function Invoke-Http {
     }
     if ($null -ne $Body) { $request.Body = $Body }
     if ($ContentType) { $request.ContentType = $ContentType }
-    if ($TimeoutSec -gt 0) { $request.TimeoutSec = $TimeoutSec }
+    $request.TimeoutSec = $TimeoutSec
 
     try {
         $response = Invoke-WebRequest @request
