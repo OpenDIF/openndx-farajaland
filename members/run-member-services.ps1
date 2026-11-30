@@ -85,10 +85,18 @@ function Test-Native {
     }
 }
 
-# The names of the containers that exist; -All includes stopped ones.
+# The names of the containers that exist; -All includes stopped ones. Throws
+# when Docker cannot list them, so a failed `docker ps` is not mistaken for "no
+# containers" (which would make `status` report everything stopped and `stop`
+# skip every removal).
 function Get-ContainerName {
     param([switch]$All)
+    $global:LASTEXITCODE = 0
     if ($All) { $names = docker ps -a --format '{{.Names}}' } else { $names = docker ps --format '{{.Names}}' }
+    if ($LASTEXITCODE -ne 0) {
+        Write-Err 'Could not list Docker containers (docker ps failed)'
+        Stop-Script
+    }
     return @($names)
 }
 
