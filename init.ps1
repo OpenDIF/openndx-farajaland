@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+#Requires -Version 7.2
 #
 # Master script to run both NDX infrastructure and member services.
 # PowerShell counterpart of init.sh: it does the same steps in the same order.
