@@ -133,8 +133,12 @@ function Import-ThunderIdResource {
 
     # Insert the value as literal text, so a secret may contain any character.
     # The placeholders sit inside double-quoted YAML strings, so backslashes and
-    # double quotes are escaped.
+    # double quotes are escaped, and control characters (a raw line break would
+    # be folded or rejected by the YAML parser) become \uXXXX escapes.
     $yamlValue = $Value.Replace('\', '\\').Replace('"', '\"')
+    $yamlValue = [regex]::Replace($yamlValue, '[\x00-\x1F\x7F\u0085  ]', {
+        param($m) '\u{0:X4}' -f [int][char]$m.Value
+    })
     $resolved = [IO.File]::ReadAllText($YamlFile).TrimEnd("`n").Replace($Placeholder, $yamlValue)
     $payload = [ordered]@{
         content = $resolved
