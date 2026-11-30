@@ -639,15 +639,24 @@ finally {
     if (-not $finished -and $StartedContainers.Count -gt 0) {
         Write-Host ''
         Write-Warn 'Script interrupted. Stopping containers started by this script...'
-        $running = Get-ContainerName
+        # Remove-Container does not need the container to be running or listed
+        # (a container interrupted mid-start may be neither), treats an absent one
+        # as done, and does not throw, so every recorded container gets a try.
+        $remaining = [System.Collections.Generic.List[string]]::new()
         foreach ($container in $StartedContainers) {
-            if ($running -contains $container) {
-                Write-Step "Stopping container: $container"
-                docker stop $container *> $null
-                docker rm $container *> $null
+            Write-Step "Stopping container: $container"
+            if (-not (Remove-Container $container)) {
+                Write-Err "Could not remove container: $container"
+                $remaining.Add($container)
             }
         }
-        Write-Success 'Cleanup complete'
+        if ($remaining.Count -gt 0) {
+            Write-Warn "Cleanup incomplete. Still present: $($remaining -join ', '). Check with 'docker ps -a' and retry: $ScriptName stop"
+            $exitCode = 1
+        }
+        else {
+            Write-Success 'Cleanup complete'
+        }
     }
 }
 exit $exitCode
