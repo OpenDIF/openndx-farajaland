@@ -25,13 +25,16 @@ function Get-Setting {
         $value = $fromEnvironment
     }
     elseif (Test-Path -LiteralPath $NdxEnvFile -PathType Leaf) {
-        # The last NAME= line wins, as in Compose.
+        # The last assignment of NAME wins, as in Compose. Whitespace may surround
+        # the = (`NAME = value` is valid), but the name must match exactly (case included), so
+        # NAME does not pick up NAME_OTHER.
+        $assignment = '^\s*' + [regex]::Escape($Name) + '\s*=\s*(.*)$'
         $line = [IO.File]::ReadAllText($NdxEnvFile).Replace("`r", '').Split("`n") |
-            Where-Object { $_.StartsWith("$Name=") } |
+            Where-Object { $_ -cmatch $assignment } |
             Select-Object -Last 1
 
         if ($null -ne $line) {
-            $value = $line.Substring($Name.Length + 1)
+            $value = [regex]::Match($line, $assignment, 'None').Groups[1].Value
             if ($value -match "^'([^']*)'") {
                 $value = $Matches[1]
             }
