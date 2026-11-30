@@ -232,13 +232,31 @@ function Invoke-Cleanup {
     # Remove volumes based on CLEAN_START environment variable
     # Set CLEAN_START=false to preserve data between runs
     Set-Location $NdxDir
+    $downArgs = @('down')
     if (Test-CleanStart) {
         Write-Info 'Removing volumes (set CLEAN_START=false to preserve data)...'
-        docker compose down -v
+        $downArgs += '-v'
     }
     else {
         Write-Info 'Preserving volumes...'
-        docker compose down
+    }
+
+    # Report a failed teardown instead of claiming success. This runs in the
+    # `finally` block, so it must not throw: the original startup error and exit
+    # code stay intact even when cleanup fails too.
+    $global:LASTEXITCODE = 0
+    $downFailed = $false
+    try {
+        docker compose @downArgs
+        if ($LASTEXITCODE -ne 0) { $downFailed = $true }
+    }
+    catch {
+        $downFailed = $true
+    }
+    if ($downFailed) {
+        Write-Err "Failed: docker compose $($downArgs -join ' ')"
+        Write-Err "Some services may still be running. Retry with: cd ndx; docker compose $($downArgs -join ' ')"
+        return
     }
 
     Write-Success 'All services stopped'
