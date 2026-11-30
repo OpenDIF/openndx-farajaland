@@ -116,6 +116,20 @@ function Test-Docker {
     Write-Success 'Docker is installed and running'
 }
 
+# True only when Docker confirms the container does not exist; false when it
+# exists or when Docker could not be asked.
+function Test-ContainerGone {
+    param([string]$ContainerName)
+    try {
+        $global:LASTEXITCODE = 0
+        $found = docker ps -a --filter "name=^/$ContainerName$" --format '{{.Names}}' 2>$null
+        return ($LASTEXITCODE -eq 0 -and -not $found)
+    }
+    catch {
+        return $false
+    }
+}
+
 # Stops and removes a container; true when it is gone afterwards. A container
 # that is already absent (for example removed by someone else between listing
 # and removal) counts as gone. Never throws, so callers can keep going and
@@ -130,9 +144,7 @@ function Remove-Container {
 
         # The removal failed: it only counts as done if Docker confirms the
         # container no longer exists.
-        $global:LASTEXITCODE = 0
-        $remaining = docker ps -a --filter "name=^/$ContainerName$" --format '{{.Names}}'
-        return ($LASTEXITCODE -eq 0 -and -not $remaining)
+        return (Test-ContainerGone $ContainerName)
     }
     catch {
         return $false
@@ -489,8 +501,25 @@ function Show-Status {
     $running = Get-ContainerName
     foreach ($container in @($IdentityRegistryContainer, $IdentityRegistryAdapterContainer, $CivilRegistryContainer, $PassportAppContainer)) {
         if ($running -contains $container) {
-            $startedAt = docker inspect -f '{{.State.StartedAt}}' $container
-            Write-Success "${container}: Running (since $startedAt)"
+            # The container can disappear between the listing and the inspection,
+            # so check the result rather than print an empty start time.
+            $global:LASTEXITCODE = 0
+            try {
+                $startedAt = docker inspect -f '{{.State.StartedAt}}' $container 2>$null
+                $inspected = ($LASTEXITCODE -eq 0 -and $startedAt)
+            }
+            catch {
+                $inspected = $false
+            }
+            if ($inspected) {
+                Write-Success "${container}: Running (since $startedAt)"
+            }
+            elseif (Test-ContainerGone $container) {
+                Write-Warn "${container}: No longer present"
+            }
+            else {
+                Write-Warn "${container}: Running, but its status could not be read"
+            }
         }
         else {
             Write-Warn "${container}: Not running"
