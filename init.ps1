@@ -147,7 +147,7 @@ function Import-ThunderIdResource {
 
     $import = Invoke-Http -Method POST -Uri "http://$ThunderIdUrl/import" `
         -Headers @{ Authorization = "Bearer $AdminToken" } `
-        -Body $payload -ContentType 'application/json'
+        -Body $payload -ContentType 'application/json; charset=utf-8'
 
     $failed = 'unknown'
     try {
@@ -194,7 +194,7 @@ function Set-ApisixRoute {
 
     $result = Invoke-Http -Method PUT -Uri 'http://localhost:9180/apisix/admin/routes' `
         -Headers @{ 'X-API-KEY' = 'demo-apisix-admin-key' } `
-        -Body ($Route | ConvertTo-Json -Depth 10 -Compress) -ContentType 'application/json'
+        -Body ($Route | ConvertTo-Json -Depth 10 -Compress) -ContentType 'application/json; charset=utf-8'
     return $result
 }
 
