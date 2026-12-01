@@ -386,20 +386,47 @@ function Start-PassportApp {
     # its token and its queries. It reaches the gateway via host.docker.internal
     # (the same host alias the orchestration engine uses for data sources in
     # ndx/config/openndx/oe.yaml); `localhost` here would mean the container itself.
-    Start-Container $PassportAppContainer @(
-        '-d',
-        '--name', $PassportAppContainer,
-        '-p', '3000:3000',
-        '-e', "CLIENT_ID=$($env:M2M_CLIENT_ID)",
-        '-e', "CLIENT_SECRET=$($env:M2M_CLIENT_SECRET)",
-        '-e', 'NDX_GRAPHQL_API_URL=http://host.docker.internal:9081/public/graphql',
-        '-e', 'TOKEN_URL=http://host.docker.internal:9081/oauth2/token',
-        '-e', 'TOKEN_RESOURCE=http://api.openndx.local',
-        '-e', 'TOKEN_SCOPE=getdata',
-        '--add-host=host.docker.internal:host-gateway',
-        '--restart', 'unless-stopped',
-        $image
-    )
+    # The credentials go to Docker through this process's environment (`-e NAME`
+    # with no value) instead of as `-e NAME=value` arguments: before PowerShell
+    # 7.3, a native command's arguments lose embedded double quotes, which would
+    # change a secret that contains one. The variables are put back afterwards.
+    $credentialVariables = @{
+        CLIENT_ID     = $env:M2M_CLIENT_ID
+        CLIENT_SECRET = $env:M2M_CLIENT_SECRET
+    }
+    $originalEnvironment = @{}
+    foreach ($name in $credentialVariables.Keys) {
+        $originalEnvironment[$name] = [Environment]::GetEnvironmentVariable($name)
+    }
+    try {
+        foreach ($name in $credentialVariables.Keys) {
+            Set-Item -LiteralPath "Env:$name" -Value $credentialVariables[$name]
+        }
+        Start-Container $PassportAppContainer @(
+            '-d',
+            '--name', $PassportAppContainer,
+            '-p', '3000:3000',
+            '-e', 'CLIENT_ID',
+            '-e', 'CLIENT_SECRET',
+            '-e', 'NDX_GRAPHQL_API_URL=http://host.docker.internal:9081/public/graphql',
+            '-e', 'TOKEN_URL=http://host.docker.internal:9081/oauth2/token',
+            '-e', 'TOKEN_RESOURCE=http://api.openndx.local',
+            '-e', 'TOKEN_SCOPE=getdata',
+            '--add-host=host.docker.internal:host-gateway',
+            '--restart', 'unless-stopped',
+            $image
+        )
+    }
+    finally {
+        foreach ($name in $credentialVariables.Keys) {
+            if ($null -eq $originalEnvironment[$name]) {
+                Remove-Item -LiteralPath "Env:$name" -ErrorAction Ignore
+            }
+            else {
+                Set-Item -LiteralPath "Env:$name" -Value $originalEnvironment[$name]
+            }
+        }
+    }
 
     Write-Success 'Online Passport App started at http://localhost:3000'
     Write-Info "Container name: $PassportAppContainer"
