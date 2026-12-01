@@ -208,8 +208,17 @@ function Build-Image {
     # no local Ballerina install is needed.
     Push-Location $ServiceDir
     try {
-        docker build -t $ImageName . | Out-Host
-        $buildExit = $LASTEXITCODE
+        # A failed build must come back as false, not an exception: with
+        # $PSNativeCommandUseErrorActionPreference enabled `docker build` throws,
+        # which would end Build-All before it collects the other services' results.
+        $global:LASTEXITCODE = 0
+        try {
+            docker build -t $ImageName . | Out-Host
+            $buildExit = $LASTEXITCODE
+        }
+        catch {
+            $buildExit = 1
+        }
     }
     finally {
         Pop-Location
