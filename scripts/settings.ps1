@@ -7,8 +7,9 @@
 #
 # Get-Setting returns NAME from the environment if it is set there, otherwise
 # from ndx/.env, otherwise the given default. As in Docker Compose, a value in
-# single or double quotes keeps everything between its quotes, and an unquoted
-# value ends at " #" (an inline comment).
+# single or double quotes keeps everything between its quotes (double quotes
+# also decode backslash escapes such as \" and \\), and an unquoted value ends
+# at " #" (an inline comment).
 
 $NdxEnvFile = Join-Path (Split-Path -Parent $PSScriptRoot) 'ndx/.env'
 
@@ -40,8 +41,18 @@ function Get-Setting {
             if ($value -match "^\s*'([^']*)'") {
                 $value = $Matches[1]
             }
-            elseif ($value -match '^\s*"([^"]*)"') {
-                $value = $Matches[1]
+            elseif ($value -match '^\s*"((?:[^"\\]|\\.)*)"') {
+                # Inside double quotes Compose decodes backslash escapes: \n and
+                # \r are line breaks, and any other \x is the character x (so \"
+                # is a quote and \\ a backslash). Single quotes decode nothing.
+                $value = [regex]::Replace($Matches[1], '\\(.)', {
+                    param($m)
+                    switch ($m.Groups[1].Value) {
+                        'n' { "`n" }
+                        'r' { "`r" }
+                        default { $m.Groups[1].Value }
+                    }
+                })
             }
             else {
                 $value = $value -replace '\s+#.*$', ''
