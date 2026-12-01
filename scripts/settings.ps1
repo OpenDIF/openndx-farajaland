@@ -26,24 +26,26 @@ function Get-Setting {
     }
     elseif (Test-Path -LiteralPath $NdxEnvFile -PathType Leaf) {
         # The last assignment of NAME wins, as in Compose. Whitespace may surround
-        # the = (`NAME = value` is valid), but the name must match exactly (case included), so
-        # NAME does not pick up NAME_OTHER.
-        $assignment = '^\s*' + [regex]::Escape($Name) + '\s*=\s*(.*)$'
+        # the = (`NAME = value` is valid), but the name must match exactly (case
+        # included), so NAME does not pick up NAME_OTHER. Whitespace after the =
+        # stays in the captured text, so it can still separate an inline comment
+        # from an empty value (`NAME= # comment`).
+        $assignment = '^\s*' + [regex]::Escape($Name) + '\s*=(.*)$'
         $line = [IO.File]::ReadAllText($NdxEnvFile).Replace("`r", '').Split("`n") |
             Where-Object { $_ -cmatch $assignment } |
             Select-Object -Last 1
 
         if ($null -ne $line) {
             $value = [regex]::Match($line, $assignment, 'None').Groups[1].Value
-            if ($value -match "^'([^']*)'") {
+            if ($value -match "^\s*'([^']*)'") {
                 $value = $Matches[1]
             }
-            elseif ($value -match '^"([^"]*)"') {
+            elseif ($value -match '^\s*"([^"]*)"') {
                 $value = $Matches[1]
             }
             else {
                 $value = $value -replace '\s+#.*$', ''
-                $value = $value -replace '\s+$', ''
+                $value = $value.Trim()
             }
         }
     }
